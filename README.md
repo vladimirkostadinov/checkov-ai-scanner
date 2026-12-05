@@ -211,23 +211,71 @@ The categories covered (146 rules total):
 Severity maps to checkov's `Severity` (HIGH/MEDIUM/LOW), so `--check HIGH`,
 `--skip-check LOW` and enforcement rules work per rule.
 
-### Adding or tuning a rule
+### Creating a custom policy
 
-Edit `ai_skills_scan/policies.json` and add an entry with the next free id:
+For a regex-based policy (the normal case) it is a single JSON edit, zero code.
 
-1. `pattern` - a Python regex (use `(?i)` for case-insensitivity; the framework also
-   compiles with `re.IGNORECASE` like the original prototype),
-2. `severity` - `HIGH`, `MEDIUM` or `LOW`,
-3. `category` - any label; `secrets`, `logging`, `network` and `identity` map to matching
-   checkov categories, everything else is `APPLICATION_SECURITY`,
-4. `unsafe` / `safe` - example strings. They are used in the guideline shown by checkov,
-   and the test suite asserts every rule fails its `unsafe` and passes its `safe`
-   example, so a broken pattern fails the tests.
+**1. Add a rule to `policies.json`.** The live copy is the one inside the clone,
+`checkov/checkov/ai_skills_scan/policies.json` (edit the project source copy and
+refresh it with `SKIP_INSTALL=1 SKIP_TESTS=1 SKIP_ZIP=1 ./integrate_with_checkov.sh`
+if you prefer). Append one entry to the `rules` array:
 
-For checks that need more than a regex, subclass `BaseCheck` in a new module under
-`ai_skills_scan/checks/`, register in the registry, and add the import to
-`ai_skills_scan/checks/__init__.py` (see `policy_rules.py` for the pattern). You can
-also keep custom checks outside the repo and load them with
+```json
+{
+  "id": "CKV_AI_148",
+  "name": "AWS secret access key",
+  "pattern": "aws(?:_secret)?_access_key\\s*[=:]\\s*[\"']?[A-Za-z0-9/+=]{40}\\b",
+  "severity": "HIGH",
+  "category": "secrets",
+  "unsafe": "aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+  "safe": "aws_secret_access_key = ${AWS_SECRET_ACCESS_KEY}"
+}
+```
+
+Every field is required and pinned by the test suite:
+
+1. `id` - unique, next free is `CKV_AI_148` (or `CKV_AI_010`, the only unused
+   id inside the current range),
+2. `pattern` - a Python regex; the engine compiles it with `re.IGNORECASE`,
+   so `(?i)` is optional,
+3. `severity` - `HIGH`, `MEDIUM` or `LOW` (feeds `--check HIGH` and enforcement rules),
+4. `category` - any label; `secrets`, `logging`, `network` and `identity` map to
+   matching checkov categories, everything else is `APPLICATION_SECURITY`,
+5. `unsafe` / `safe` - example strings. They are not documentation garnish: the
+   test suite asserts every rule fails its `unsafe` and passes its `safe` example,
+   and they double as the guideline checkov prints with each finding.
+
+**2. Verify.**
+
+```bash
+cd checkov
+python3 -m pytest tests/ai_skills_scan -q   # or the unittest fallback
+```
+
+A broken pattern or an accidentally-matching safe example fails the tests and
+names the exact rule id. That is the whole quality gate.
+
+**3. Run it.** Nothing to re-patch, re-register or reinstall - rules load at
+import time. Just re-run checkov; the rule automatically applies to all three
+entity types (skill files, agent configs, `ai_document` manifests):
+
+```bash
+checkov -d /path/to/your/skills --framework ai_skills_scan --check CKV_AI_148
+```
+
+Suppressions work immediately for the new rule:
+
+```markdown
+<!-- checkov:skip=CKV_AI_148: reason -->
+```
+
+### When a regex is not enough
+
+For logic like "flag `mcpServers` entries whose `command` is not pinned",
+subclass `BaseCheck` in a new module under `ai_skills_scan/checks/`, register it
+in the registry, and add the import to `ai_skills_scan/checks/__init__.py` (see
+`policy_rules.py` for the pattern). You can also keep custom checks outside the
+repo entirely and load them with
 `checkov -d ... --framework ai_skills_scan --external-checks-dir my_checks`.
 
 ## How files are detected
