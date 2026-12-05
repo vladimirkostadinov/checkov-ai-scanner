@@ -6,7 +6,7 @@ original ``ai_checks.py`` prototype: every rule in the JSON file (id, name,
 regex pattern, severity, category and unsafe/safe examples) becomes one
 checkov check instance at import time.
 
-All rules apply to the three entity types produced by the parser:
+All rules apply to the four entity types produced by the parser:
 
 * ``ai_skill_file``      - markdown/text instruction documents (SKILL.md, ...)
 * ``ai_agent_config``    - JSON/YAML agent configuration files
@@ -28,17 +28,18 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from checkov.ai_skills_scan.checks.registry import registry
+from checkov.ai_skills_scan.parser import CONFIG_ENTITY, MANIFEST_ENTITY, SCRIPT_ENTITY, SKILL_ENTITY
 from checkov.common.checks.base_check import BaseCheck
 from checkov.common.models.enums import CheckCategories, CheckResult
 
 logger = logging.getLogger(__name__)
 
-SKILL_ENTITY = "ai_skill_file"
-CONFIG_ENTITY = "ai_agent_config"
-MANIFEST_ENTITY = "ai_document"
-
-# every rule runs on all three entity types
-ENTITY_TYPES: List[str] = [SKILL_ENTITY, CONFIG_ENTITY, MANIFEST_ENTITY]
+# every rule runs on all four entity types:
+#   ai_skill_file   - markdown/text instruction documents
+#   ai_agent_config - JSON/YAML agent configuration files
+#   ai_document     - {"ai_document": {...}} JSON manifests
+#   ai_script_file  - .sh/.py/.ps1/.js/.ts/.rb/.pl/.php/.lua/.bat scripts in the tree
+ENTITY_TYPES: List[str] = [SKILL_ENTITY, CONFIG_ENTITY, MANIFEST_ENTITY, SCRIPT_ENTITY]
 
 POLICY_FILE = Path(__file__).resolve().parent.parent / "policies.json"
 POLICIES: Dict[str, Any] = json.loads(POLICY_FILE.read_text(encoding="utf-8"))

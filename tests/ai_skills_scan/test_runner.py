@@ -13,6 +13,26 @@ YAML_FAILURES = {"CKV_AI_002", "CKV_AI_014", "CKV_AI_015", "CKV_AI_045", "CKV_AI
 JSON_FAILURES = {"CKV_AI_136"}
 VULNERABLE_FAILURES = SKILL_FAILURES | YAML_FAILURES | JSON_FAILURES
 
+# verified expected failures for the script fixtures (see fixtures/scripts)
+SCRIPT_FAILURES = {
+    "CKV_AI_004",  # vulnerable.sh  - curl piped into bash
+    "CKV_AI_075",  # vulnerable.sh  - history suppression
+    "CKV_AI_009",  # vulnerable.sh  - rm -rf /
+    "CKV_AI_023",  # vulnerable.py  - pickle.loads
+    "CKV_AI_144",  # vulnerable.py  - os.system
+    "CKV_AI_008",  # vulnerable.ps1 - powershell -EncodedCommand
+    "CKV_AI_074",  # vulnerable.ps1 - wevtutil cl
+    # vulnerable.js
+    "CKV_AI_145",  # child_process.exec
+    "CKV_AI_148",  # eval()
+    "CKV_AI_149",  # new Function constructor
+    "CKV_AI_150",  # atob() obfuscation
+    "CKV_AI_151",  # rejectUnauthorized: false
+    "CKV_AI_152",  # NODE_TLS_REJECT_UNAUTHORIZED=0
+    "CKV_AI_153",  # fetch() over plain http://
+    "CKV_AI_172",  # spawnSync with shell: true
+}
+
 
 def _failed_check_ids(report):
     return {record.check_id for record in report.failed_checks}
@@ -46,8 +66,8 @@ class TestRunner(unittest.TestCase):
             runner_filter=RunnerFilter(),
         )
         self.assertEqual(len(report.failed_checks), 0, [r.check_id for r in report.failed_checks])
-        # 2 entities (SKILL.md + agent_config.json) x every rule passed
-        self.assertEqual(len(report.passed_checks), 2 * len(ALL_CHECK_IDS))
+        # 3 entities (SKILL.md + agent_config.json + deploy_helper.py) x every rule passed
+        self.assertEqual(len(report.passed_checks), 3 * len(ALL_CHECK_IDS))
         self.assertEqual(_passed_check_ids(report), ALL_CHECK_IDS)
 
     def test_skip_comment_suppresses_check(self):
@@ -113,6 +133,24 @@ class TestRunner(unittest.TestCase):
         self.assertEqual(len(report.failed_checks), 0)
         self.assertEqual(len(report.passed_checks), 0)
         self.assertEqual(len(report.skipped_checks), 0)
+
+    def test_scripts_in_directory_are_scanned(self):
+        # no instruction file references these scripts; they are picked up
+        # purely because they sit in the scanned tree
+        report = Runner().run(
+            root_folder=os.path.join(FIXTURE_DIR, "scripts"),
+            runner_filter=RunnerFilter(),
+        )
+        failed = _failed_check_ids(report)
+        self.assertEqual(failed, SCRIPT_FAILURES)
+
+    def test_secure_script_passes_all_checks(self):
+        report = Runner().run(
+            files=[os.path.join(FIXTURE_DIR, "secure_agent", "deploy_helper.py")],
+            runner_filter=RunnerFilter(),
+        )
+        self.assertEqual(len(report.failed_checks), 0)
+        self.assertEqual(len(report.passed_checks), len(ALL_CHECK_IDS))
 
     def test_summary_counts(self):
         report = Runner().run(

@@ -4,7 +4,7 @@ Every rule must:
 * have a unique id, a name, a compilable pattern, a severity and a category
 * FAIL on its own "unsafe" example
 * PASS on its own "safe" example
-* be registered in the framework registry under all three entity types
+* be registered in the framework registry under all four entity types
 """
 import re
 import unittest

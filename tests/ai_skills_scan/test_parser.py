@@ -7,6 +7,7 @@ from checkov.ai_skills_scan.parser import (
     split_frontmatter,
     CONFIG_ENTITY,
     MANIFEST_ENTITY,
+    SCRIPT_ENTITY,
     SKILL_ENTITY,
 )
 
@@ -122,6 +123,44 @@ class TestParseFile(unittest.TestCase):
         definition, _ = parsed
         self.assertIn(MANIFEST_ENTITY, definition)
         self.assertIs(definition[MANIFEST_ENTITY]["ai_scan_manifest"], None)
+
+    def test_script_files_by_extension(self):
+        for name in ("vulnerable.sh", "vulnerable.py", "vulnerable.ps1", "vulnerable.js"):
+            with self.subTest(script=name):
+                parsed = parse_file(os.path.join(FIXTURE_DIR, "scripts", name))
+                self.assertIsNotNone(parsed)
+                definition, definitions_raw = parsed
+                self.assertIn(SCRIPT_ENTITY, definition)
+                conf = definition[SCRIPT_ENTITY]
+                self.assertIn("content", conf)
+                self.assertEqual(definitions_raw[0][0], 1)
+
+    def test_all_script_extensions_are_detected(self):
+        # every extension in SCRIPT_EXTENSIONS turns a file into an
+        # ai_script_file entity wherever it appears in the tree
+        content = "echo hello\n"
+        for ext in (
+            ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".pm",
+            ".php", ".lua", ".bat", ".cmd",
+        ):
+            path = os.path.join(FIXTURE_DIR, f"probe{ext}")
+            try:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(content)
+                parsed = parse_file(path)
+                self.assertIsNotNone(parsed)
+                definition, _ = parsed
+                self.assertIn(SCRIPT_ENTITY, definition)
+            finally:
+                os.remove(path)
+
+    def test_scripts_are_scanned_without_references(self):
+        # scripts count as scan targets purely by extension, no instruction
+        # file has to reference them and no naming convention is required
+        parsed = parse_file(os.path.join(FIXTURE_DIR, "secure_agent", "deploy_helper.py"))
+        definition, _ = parsed
+        self.assertIn(SCRIPT_ENTITY, definition)
+        self.assertIn("subprocess", definition[SCRIPT_ENTITY]["content"])
 
     def test_plain_json_is_not_a_manifest(self):
         # a JSON file without the ai_document key is not a manifest

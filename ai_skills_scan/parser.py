@@ -11,6 +11,20 @@ logger = logging.getLogger(__name__)
 SKILL_ENTITY = "ai_skill_file"
 CONFIG_ENTITY = "ai_agent_config"
 MANIFEST_ENTITY = "ai_document"
+SCRIPT_ENTITY = "ai_script_file"
+
+# Script files scanned wherever they appear in the scanned tree, whether or
+# not an instruction file references them
+SCRIPT_EXTENSIONS = {
+    ".sh", ".bash", ".zsh",           # shell
+    ".py",                             # python
+    ".ps1", ".psm1", ".bat", ".cmd",   # windows / powershell
+    ".js", ".mjs", ".cjs", ".ts",      # javascript / typescript
+    ".rb",                             # ruby
+    ".pl", ".pm",                      # perl
+    ".php",                            # php
+    ".lua",                            # lua
+}
 
 # Top-level key of an ai_document manifest file (see ai_checks.py prototype):
 # {"ai_document": {"ai_scan_manifest": true, "content": "<text to scan>"}}
@@ -323,8 +337,8 @@ def parse_file(file_path: str) -> Optional[Tuple[Dict[str, Any], List[Tuple[int,
 
     Returns (definition, definitions_raw) where:
       * definition is {entity_type: conf} - entity_type is "ai_skill_file",
-        "ai_agent_config" or "ai_document" and conf is the parsed file
-        configuration
+        "ai_agent_config", "ai_document" or "ai_script_file" and conf is the
+        parsed file configuration
       * definitions_raw is a list of (line_number, line_text) tuples (1-based)
 
     Returns None when the file is not relevant for this framework.
@@ -356,6 +370,19 @@ def parse_file(file_path: str) -> Optional[Tuple[Dict[str, Any], List[Tuple[int,
         conf["__startline__"] = 1
         conf["__endline__"] = len(lines)
         return {SKILL_ENTITY: conf}, [(n, line) for n, line in enumerate(lines, start=1)]
+
+    if ext in SCRIPT_EXTENSIONS:
+        text = _read_text(file_path)
+        lines = text.splitlines()
+        conf: Dict[str, Any] = {
+            "file_name": os.path.basename(file_path),
+            "file_path": file_path,
+            "content": text,
+            "lines": lines,
+        }
+        conf["__startline__"] = 1
+        conf["__endline__"] = len(lines)
+        return {SCRIPT_ENTITY: conf}, [(n, line) for n, line in enumerate(lines, start=1)]
 
     if ext == ".json":
         text = _read_text(file_path)

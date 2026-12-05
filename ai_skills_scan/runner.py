@@ -20,7 +20,8 @@ logger = logging.getLogger(__name__)
 
 class Runner(BaseRunner):
     """Scans AI agent skill files, instruction documents, agent configuration
-    files and ai_document manifests for security and safety misconfigurations.
+    files, ai_document manifests and agent-related scripts for security and
+    safety misconfigurations.
 
     Framework name: ai_skills_scan
     """
@@ -29,7 +30,11 @@ class Runner(BaseRunner):
 
     def __init__(self) -> None:
         super().__init__(
-            file_extensions=[".md", ".mdc", ".markdown", ".txt", ".json", ".yaml", ".yml"],
+            file_extensions=[
+                ".md", ".mdc", ".markdown", ".txt", ".json", ".yaml", ".yml",
+                ".sh", ".bash", ".zsh", ".py", ".ps1", ".psm1", ".bat", ".cmd",
+                ".js", ".mjs", ".cjs", ".ts", ".rb", ".pl", ".pm", ".php", ".lua",
+            ],
             file_names=[".cursorrules", ".clinerules", "SKILL.md", "AGENTS.md", "CLAUDE.md", "mcp.json"],
         )
         self.report: Optional[Report] = None

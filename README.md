@@ -9,12 +9,15 @@ statically scans the artifacts that instruct or configure AI agents:
   permission and sandbox settings (`entity: ai_agent_config`)
 * **ai_document manifests** - JSON files embedding arbitrary text to scan:
   `{"ai_document": {"ai_scan_manifest": true, "content": "..."}}` (`entity: ai_document`)
+* **Agent-related scripts** - `.sh`/`.bash`/`.zsh`, `.py`, `.ps1`/`.psm1`, `.bat`/`.cmd`,
+  `.js`/`.mjs`/`.cjs`, `.ts`, `.rb`, `.pl`/`.pm`, `.php` and `.lua` files found anywhere in
+  the scanned tree, whether or not an instruction file references them (`entity: ai_script_file`)
 
 The **policy set is data-driven**: all rules live in `ai_skills_scan/policies.json`
-(146 rules, `CKV_AI_001`..`CKV_AI_147`). Each rule is a named regex with a severity, a
-category and an unsafe/safe example pair; the framework turns every rule into a checkov
-check at load time, following the design of the original `ai_checks.py` prototype. Adding
-a policy means adding a JSON entry, not writing Python.
+(171 rules, `CKV_AI_001`..`CKV_AI_172`, `CKV_AI_010` unused). Each rule is a named regex with a
+severity, a category and an unsafe/safe example pair; the framework turns every rule into a
+checkov check at load time, following the design of the original `ai_checks.py` prototype.
+Adding a policy means adding a JSON entry, not writing Python.
 
 ## Quick start (recommended)
 
@@ -45,6 +48,7 @@ Then try it:
 checkov -d examples/vulnerable_agent --framework ai_skills_scan
 checkov -d examples/secure_agent --framework ai_skills_scan
 checkov -d examples/manifests --framework ai_skills_scan
+checkov -d examples/agent_scripts --framework ai_skills_scan
 checkov --list --framework ai_skills_scan
 ```
 
@@ -168,14 +172,14 @@ This is useful when the text you want to scan does not live in a skill or config
 }
 ```
 
-* The embedded `content` string is scanned with the same 146 rules.
+* The embedded `content` string is scanned with the same 171 rules.
 * `"ai_scan_manifest": true` is the opt-in flag; without it the checks return `UNKNOWN`
   (mirroring the original `ai_checks.py` semantics).
 * `checkov -d manifest_dir --framework ai_skills_scan` scans all manifests in a tree.
 
 ## The policy set (policies.json)
 
-Every rule runs on all three entity types and is a single regex applied to the entity's
+Every rule runs on all four entity types and is a single regex applied to the entity's
 full text. Rule metadata:
 
 ```json
@@ -190,23 +194,26 @@ full text. Rule metadata:
 }
 ```
 
-The categories covered (146 rules total):
+The categories covered (171 rules total):
 
 | Category | Count | Examples |
 | --- | --- | --- |
-| `secrets` | 26 | API keys, tokens, connection strings, key-file reads |
-| `execution` | 19 | `rm -rf /`, piped shells, eval, fork bombs |
+| `secrets` | 27 | API keys, tokens, connection strings, key-file reads, hardcoded key assignments |
+| `execution` | 27 | `rm -rf /`, piped shells, eval, `new Function`, PHP/Ruby command execution |
 | `prompt_injection` | 18 | instruction override, system-prompt extraction, jailbreaks |
-| `exfiltration` | 14 | upload endpoints, secret transfers, metadata exfil |
+| `exfiltration` | 16 | upload endpoints, secret transfers, metadata exfil, reverse shells |
 | `containers` | 12 | privileged containers, host mounts, cap-add ALL |
+| `defense_evasion` | 12 | disabled Defender, killed security agents, `Set-ExecutionPolicy Bypass`, SELinux off |
+| `network` | 11 | disabled firewalls, insecure ports, `curl -k`, `rejectUnauthorized: false` |
 | `supply_chain` | 11 | unpinned installs, TLS overrides, untrusted indexes |
 | `agent_permissions` | 10 | wildcard tools, auto-approve, sandbox off |
-| `network` | 8 | disabled firewalls, insecure ports, `curl -k` |
-| `identity` | 7 | passwordless sudo, SSH settings, cluster-admin |
+| `identity` | 8 | passwordless sudo, SSH settings, cluster-admin, sudoers edits |
 | `logging` | 6 | disabled audit logging, erased logs |
 | `ci_cd` | 5 | skipped security scans, write-all permissions |
-| `defense_evasion` | 5 | disabled Defender, killed security agents |
 | `concealment` | 4 | hidden tool calls, history suppression |
+| `obfuscation` | 2 | `atob()` payloads, `certutil -decode` |
+| `recon` | 1 | shell history reads |
+| `persistence` | 1 | cron tampering |
 
 Severity maps to checkov's `Severity` (HIGH/MEDIUM/LOW), so `--check HIGH`,
 `--skip-check LOW` and enforcement rules work per rule.
@@ -222,7 +229,7 @@ if you prefer). Append one entry to the `rules` array:
 
 ```json
 {
-  "id": "CKV_AI_148",
+  "id": "CKV_AI_173",
   "name": "AWS secret access key",
   "pattern": "aws(?:_secret)?_access_key\\s*[=:]\\s*[\"']?[A-Za-z0-9/+=]{40}\\b",
   "severity": "HIGH",
@@ -234,7 +241,7 @@ if you prefer). Append one entry to the `rules` array:
 
 Every field is required and pinned by the test suite:
 
-1. `id` - unique, next free is `CKV_AI_148` (or `CKV_AI_010`, the only unused
+1. `id` - unique, next free is `CKV_AI_173` (or `CKV_AI_010`, the only unused
    id inside the current range),
 2. `pattern` - a Python regex; the engine compiles it with `re.IGNORECASE`,
    so `(?i)` is optional,
@@ -260,13 +267,13 @@ import time. Just re-run checkov; the rule automatically applies to all three
 entity types (skill files, agent configs, `ai_document` manifests):
 
 ```bash
-checkov -d /path/to/your/skills --framework ai_skills_scan --check CKV_AI_148
+checkov -d /path/to/your/skills --framework ai_skills_scan --check CKV_AI_173
 ```
 
 Suppressions work immediately for the new rule:
 
 ```markdown
-<!-- checkov:skip=CKV_AI_148: reason -->
+<!-- checkov:skip=CKV_AI_173: reason -->
 ```
 
 ### When a regex is not enough
@@ -290,6 +297,13 @@ repo entirely and load them with
   `config.*`/`settings.*` files whose content contains AI-agent specific keys
   (`mcpServers`, `allowedTools`, `autoApprove`, `systemPrompt`, ...).
 * **ai_document manifests**: any `.json` file with a top-level `ai_document` object.
+* **Scripts**: `.sh`, `.bash`, `.zsh`, `.py`, `.ps1`, `.psm1`, `.bat`, `.cmd`, `.js`,
+  `.mjs`, `.cjs`, `.ts`, `.rb`, `.pl`, `.pm`, `.php`, `.lua` files anywhere in the
+  scanned tree - they are scanned purely by extension, no instruction file has to
+  reference them and no naming convention is required. Point the scanner at a whole
+  repository and every script the agent could touch is audited with the same rules.
+  Use checkov's `--skip-check` or `--exclude-path` (e.g. for `vendor/` or `dist/`)
+  if a repository contains third-party code you do not want audited.
 
 Everything else is ignored, so you can safely point the scanner at a whole repository.
 YAML parsing uses PyYAML (a checkov dependency); a built-in fallback parser covers
@@ -306,7 +320,7 @@ checkov-ai-skills-scan/
 ├── ai_skills_scan/                 # -> copy to checkov/checkov/ai_skills_scan/
 │   ├── runner.py                   # Runner (check_type ai_skills_scan)
 │   ├── parser.py                   # skill/config/manifest detection + parsing
-│   ├── policies.json               # the policy set: 146 data-driven rules
+│   ├── policies.json               # the policy set: 171 data-driven rules
 │   └── checks/
 │       ├── registry.py             # framework registry (3 entity types)
 │       └── policy_rules.py         # rule -> checkov check loader
@@ -314,10 +328,11 @@ checkov-ai-skills-scan/
 │   ├── test_parser.py
 │   ├── test_rules.py               # every rule vs its own unsafe/safe examples
 │   ├── test_runner.py
-│   └── fixtures/                   # vulnerable_agent/, secure_agent/, manifests/, ...
+│   └── fixtures/                   # vulnerable_agent/, secure_agent/, scripts/, manifests/, ...
 └── examples/
     ├── vulnerable_agent/           # fails 13 checks across 3 files, for demos
     ├── secure_agent/               # passes all checks
+    ├── agent_scripts/              # .sh/.py/.ps1/.bat/.js/.ts/.rb/.php scripts scanned unreferenced
     └── manifests/                  # ai_document manifest examples
 ```
 
@@ -329,17 +344,19 @@ python3 -m pytest tests/ai_skills_scan -q
 python3 -m unittest discover -s tests/ai_skills_scan -t .
 ```
 
-36 tests cover the parsers (frontmatter, fallback YAML, manifests), file identification,
-every rule against its own unsafe/safe examples (146 rules x 2), registry registration,
-skip comments, `--check`/`--skip-check` filtering, parse-error reporting and record fields.
+41 tests cover the parsers (frontmatter, fallback YAML, manifests, script detection),
+file identification, every rule against its own unsafe/safe examples (171 rules x 2),
+registry registration, skip comments, `--check`/`--skip-check` filtering, script scanning
+without references, parse-error reporting and record fields.
 
 ## Design notes
 
 * The framework only builds on stable checkov APIs: `BaseRunner`, `BaseCheck`,
   `BaseCheckRegistry`, `Report`/`Record`, `RunnerFilter`, `Severity`, `CheckType` and the
   `checkov:skip=` suppression mechanism.
-* One runner, one registry, three entity types (`ai_skill_file`, `ai_agent_config`,
-  `ai_document`), one check instance per `policies.json` rule registered for all three.
+* One runner, one registry, four entity types (`ai_skill_file`, `ai_agent_config`,
+  `ai_document`, `ai_script_file`), one check instance per `policies.json` rule
+  registered for all four.
 * Records are added per file with whole-file line ranges and per-check `details`
   (e.g. `match on line 12: 'rm -rf /'`).
 * Policies are data, not code: `policies.json` is the single source of truth, and the
